@@ -1,0 +1,325 @@
+{% extends 'base.html' %}
+
+{% block title %}Cliente API RESTful{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+  <div>
+    <h1 class="h3 mb-1"><i class="bi bi-braces text-primary me-2"></i>Cliente Front End – API RESTful</h1>
+    <p class="text-muted mb-0">Consumo directo de <code>/api/prestaciones/</code> mediante <code>fetch()</code> (GET, POST, PUT, DELETE) con soporte JWT.</p>
+  </div>
+  <button class="btn btn-outline-primary btn-sm" id="btn-recargar" type="button">
+    <i class="bi bi-arrow-clockwise"></i> Recargar (GET)
+  </button>
+</div>
+
+<div id="alerta-api" class="alert d-none" role="alert"></div>
+
+<div class="card shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold">
+    <i class="bi bi-shield-lock me-1 text-primary"></i> Autenticación JWT (opcional hasta activar <code>IsAuthenticated</code>)
+  </div>
+  <div class="card-body">
+    <form id="form-jwt" class="row g-2 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label small mb-1" for="jwt-user">Usuario</label>
+        <input class="form-control form-control-sm" id="jwt-user" placeholder="admin" value="admin" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-1" for="jwt-pass">Contraseña</label>
+        <input class="form-control form-control-sm" id="jwt-pass" type="password" placeholder="Admin12345!" required>
+      </div>
+      <div class="col-md-4 d-flex gap-2">
+        <button class="btn btn-dark btn-sm" type="submit"><i class="bi bi-key"></i> Obtener Token</button>
+        <button class="btn btn-outline-secondary btn-sm" id="btn-limpiar-jwt" type="button">Limpiar</button>
+      </div>
+    </form>
+    <div class="small text-muted mt-2" id="estado-jwt">Sin token JWT activo.</div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="card shadow-sm">
+      <div class="card-header bg-white fw-semibold" id="titulo-form">
+        <i class="bi bi-plus-circle me-1 text-success"></i> Nueva prestación (POST)
+      </div>
+      <div class="card-body">
+        <form id="form-prestacion" class="vstack gap-2">
+          <input type="hidden" id="prestacion-id">
+          <div>
+            <label class="form-label small mb-1" for="especialidad">Especialidad</label>
+            <select class="form-select form-select-sm" id="especialidad" required></select>
+          </div>
+          <div>
+            <label class="form-label small mb-1" for="codigo">Código</label>
+            <input class="form-control form-control-sm" id="codigo" placeholder="Ej: LAB-099" required>
+          </div>
+          <div>
+            <label class="form-label small mb-1" for="nombre">Nombre</label>
+            <input class="form-control form-control-sm" id="nombre" placeholder="Ej: Examen de vitamina D" required>
+          </div>
+          <div>
+            <label class="form-label small mb-1" for="descripcion">Descripción</label>
+            <textarea class="form-control form-control-sm" id="descripcion" rows="2" required></textarea>
+          </div>
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label small mb-1" for="arancel">Arancel (CLP)</label>
+              <input class="form-control form-control-sm" id="arancel" type="number" min="0" value="15000" required>
+            </div>
+            <div class="col-6">
+              <label class="form-label small mb-1" for="cupos">Cupos diarios</label>
+              <input class="form-control form-control-sm" id="cupos" type="number" min="0" value="10" required>
+            </div>
+          </div>
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label small mb-1" for="duracion">Duración (min)</label>
+              <input class="form-control form-control-sm" id="duracion" type="number" min="1" value="20" required>
+            </div>
+            <div class="col-6">
+              <label class="form-label small mb-1" for="estado">Estado</label>
+              <select class="form-select form-select-sm" id="estado">
+                <option value="DISPONIBLE">Disponible</option>
+                <option value="SUSPENDIDA">Suspendida</option>
+                <option value="AGOTADA">Sin cupos</option>
+                <option value="MANTENCION">En mantención</option>
+              </select>
+            </div>
+          </div>
+          <div class="d-flex gap-2 mt-2">
+            <button class="btn btn-primary btn-sm flex-grow-1" id="btn-guardar" type="submit">Guardar (POST)</button>
+            <button class="btn btn-outline-secondary btn-sm d-none" id="btn-cancelar" type="button">Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card shadow-sm">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold"><i class="bi bi-table me-1 text-primary"></i> Prestaciones desde la API</span>
+        <span class="badge bg-secondary" id="total-registros">0</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+          <thead class="table-light">
+            <tr>
+              <th>Código</th>
+              <th>Nombre</th>
+              <th>Especialidad</th>
+              <th>Arancel</th>
+              <th>Estado</th>
+              <th class="text-end">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-prestaciones">
+            <tr><td colspan="6" class="text-center text-muted py-4">Cargando datos desde /api/prestaciones/...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const API_PRESTACIONES = '/api/prestaciones/';
+  const API_ESPECIALIDADES = '/api/especialidades/';
+  const API_TOKEN = '/api/token/';
+
+  let accessToken = localStorage.getItem('saludvital_jwt') || '';
+  let prestacionesCache = [];
+
+  const alerta = document.getElementById('alerta-api');
+  const tabla = document.getElementById('tabla-prestaciones');
+  const totalBadge = document.getElementById('total-registros');
+  const selectEsp = document.getElementById('especialidad');
+  const form = document.getElementById('form-prestacion');
+  const estadoJwt = document.getElementById('estado-jwt');
+  const tituloForm = document.getElementById('titulo-form');
+  const btnGuardar = document.getElementById('btn-guardar');
+  const btnCancelar = document.getElementById('btn-cancelar');
+
+  function mostrarAlerta(msg, tipo = 'success') {
+    alerta.className = `alert alert-${tipo}`;
+    alerta.textContent = msg;
+    alerta.classList.remove('d-none');
+  }
+
+  function actualizarEstadoJwt() {
+    estadoJwt.textContent = accessToken
+      ? `Token JWT activo (Bearer ${accessToken.slice(0, 24)}...)`
+      : 'Sin token JWT activo.';
+  }
+
+  function headersApi(conJson = false) {
+    const h = {};
+    if (conJson) h['Content-Type'] = 'application/json';
+    if (accessToken) h['Authorization'] = `Bearer ${accessToken}`;
+    return h;
+  }
+
+  async function cargarEspecialidades() {
+    const res = await fetch(API_ESPECIALIDADES, { headers: headersApi() });
+    if (!res.ok) return;
+    const data = await res.json();
+    selectEsp.replaceChildren(...data.map(e => new Option(e.nombre, e.id)));
+  }
+
+  async function cargarPrestaciones() {
+    const res = await fetch(API_PRESTACIONES, { headers: headersApi() });
+    if (res.status === 401) {
+      tabla.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-4">401 No autorizado. Obtén un token JWT arriba.</td></tr>';
+      mostrarAlerta('La API rechazó la solicitud (401). Ingresa tus credenciales JWT arriba.', 'warning');
+      return;
+    }
+    if (!res.ok) {
+      mostrarAlerta(`Error ${res.status} al consultar prestaciones.`, 'danger');
+      return;
+    }
+    const data = await res.json();
+    prestacionesCache = data;
+    totalBadge.textContent = data.length;
+    if (!data.length) {
+      tabla.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Sin prestaciones registradas.</td></tr>';
+      return;
+    }
+    tabla.replaceChildren();
+    data.forEach(p => {
+      const fila = document.createElement('tr');
+      [p.codigo, p.nombre, p.especialidad_nombre,
+        `$${Number(p.arancel).toLocaleString('es-CL')}`, p.estado_display].forEach(valor => {
+        const celda = document.createElement('td');
+        celda.textContent = valor;
+        fila.appendChild(celda);
+      });
+      const acciones = document.createElement('td');
+      acciones.className = 'text-end text-nowrap';
+      const editar = document.createElement('button');
+      editar.type = 'button';
+      editar.className = 'btn btn-outline-primary btn-sm py-0 px-2 me-1';
+      editar.textContent = 'Editar';
+      editar.addEventListener('click', () => editarPrestacion(p.id));
+      const eliminar = document.createElement('button');
+      eliminar.type = 'button';
+      eliminar.className = 'btn btn-outline-danger btn-sm py-0 px-2';
+      eliminar.textContent = 'Eliminar';
+      eliminar.addEventListener('click', () => eliminarPrestacion(p.id, p.codigo));
+      acciones.append(editar, eliminar);
+      fila.appendChild(acciones);
+      tabla.appendChild(fila);
+    });
+  }
+
+  function resetearFormulario() {
+    form.reset();
+    document.getElementById('prestacion-id').value = '';
+    tituloForm.innerHTML = '<i class="bi bi-plus-circle me-1 text-success"></i> Nueva prestación (POST)';
+    btnGuardar.textContent = 'Guardar (POST)';
+    btnCancelar.classList.add('d-none');
+  }
+
+  function editarPrestacion(id) {
+    const p = prestacionesCache.find(x => x.id === id);
+    if (!p) return;
+    document.getElementById('prestacion-id').value = p.id;
+    document.getElementById('especialidad').value = p.especialidad;
+    document.getElementById('codigo').value = p.codigo;
+    document.getElementById('nombre').value = p.nombre;
+    document.getElementById('descripcion').value = p.descripcion;
+    document.getElementById('arancel').value = p.arancel;
+    document.getElementById('cupos').value = p.cupos_diarios;
+    document.getElementById('duracion').value = p.duracion_minutos;
+    document.getElementById('estado').value = p.estado;
+    tituloForm.textContent = `Editar ${p.codigo} (PUT)`;
+    btnGuardar.textContent = 'Actualizar (PUT)';
+    btnCancelar.classList.remove('d-none');
+  }
+
+  async function eliminarPrestacion(id, codigo) {
+    if (!confirm(`¿Eliminar la prestación ${codigo} mediante DELETE?`)) return;
+    const res = await fetch(`${API_PRESTACIONES}${id}/`, {
+      method: 'DELETE',
+      headers: headersApi(),
+    });
+    if (res.ok) {
+      mostrarAlerta(`Prestación ${codigo} eliminada (DELETE).`, 'info');
+      cargarPrestaciones();
+    } else {
+      mostrarAlerta(`Error ${res.status} al eliminar.`, 'danger');
+    }
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('prestacion-id').value;
+    const payload = {
+      especialidad: Number(document.getElementById('especialidad').value),
+      codigo: document.getElementById('codigo').value.trim(),
+      nombre: document.getElementById('nombre').value.trim(),
+      descripcion: document.getElementById('descripcion').value.trim(),
+      arancel: Number(document.getElementById('arancel').value),
+      cupos_diarios: Number(document.getElementById('cupos').value),
+      duracion_minutos: Number(document.getElementById('duracion').value),
+      estado: document.getElementById('estado').value,
+      activo: true,
+    };
+    const url = id ? `${API_PRESTACIONES}${id}/` : API_PRESTACIONES;
+    const method = id ? 'PUT' : 'POST';
+    const res = await fetch(url, {
+      method,
+      headers: headersApi(true),
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      mostrarAlerta(`Operación ${method} exitosa para ${data.codigo}.`, 'success');
+      resetearFormulario();
+      cargarPrestaciones();
+    } else {
+      mostrarAlerta(`Error ${res.status}: ${JSON.stringify(data)}`, 'danger');
+    }
+  });
+
+  document.getElementById('form-jwt').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const res = await fetch(API_TOKEN, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: document.getElementById('jwt-user').value.trim(),
+        password: document.getElementById('jwt-pass').value,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && data.access) {
+      accessToken = data.access;
+      localStorage.setItem('saludvital_jwt', accessToken);
+      actualizarEstadoJwt();
+      mostrarAlerta('Token JWT obtenido y guardado correctamente.', 'success');
+      cargarEspecialidades();
+      cargarPrestaciones();
+    } else {
+      mostrarAlerta('Credenciales inválidas al solicitar token JWT.', 'danger');
+    }
+  });
+
+  document.getElementById('btn-limpiar-jwt').addEventListener('click', () => {
+    accessToken = '';
+    localStorage.removeItem('saludvital_jwt');
+    actualizarEstadoJwt();
+    mostrarAlerta('Token JWT eliminado.', 'secondary');
+  });
+
+  btnCancelar.addEventListener('click', resetearFormulario);
+  document.getElementById('btn-recargar').addEventListener('click', cargarPrestaciones);
+
+  actualizarEstadoJwt();
+  cargarEspecialidades();
+  cargarPrestaciones();
+})();
+</script>
+{% endblock %}
