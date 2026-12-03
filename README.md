@@ -34,6 +34,12 @@
 
 ## Instalación y ejecución (Windows / PowerShell)
 
+**Forma rápida:** doble clic en `iniciar.py` (o `python iniciar.py` en la terminal). Crea el entorno virtual, instala las dependencias, copia `.env`, aplica las migraciones, carga los datos de ejemplo y abre el servidor. Las siguientes veces solo inicia el servidor.
+
+Funciona con Python 3.8 a 3.14: `requirements.txt` usa rangos de versiones y pip elige las compatibles (Django 4.2 en Python 3.8–3.9; Django 5.2 desde Python 3.10). Probado con Python 3.14.
+
+**Forma manual:**
+
 ```powershell
 # 1. Crear y activar entorno virtual
 python -m venv .venv
